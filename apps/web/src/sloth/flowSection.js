@@ -155,7 +155,8 @@ export function mountFlowSection(host, { project, cwd }) {
       "div",
       { className: "bar" },
       el("span", {
-        textContent: "Drag a step to move it. Drag its dot onto another step to connect them.",
+        textContent:
+          "Drag a step to move it. Drag its dot onto another step to connect them. Point at a line’s name and press × to remove the line.",
       }),
       state,
       reset,

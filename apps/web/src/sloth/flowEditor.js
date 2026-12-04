@@ -180,17 +180,39 @@ export const createFlowEditor = ({
         svg("path", { d: r.d, class: `line${dim(e.from, e.to)}`, "marker-end": "url(#arrow)" }),
       );
       if (!e.on) continue;
-      // An outcome is named on its line: a click on the name changes it, and a line with no name is gone.
-      const pill = el("span", {
-        className: `pill${dim(e.from, e.to)}`,
-        textContent: e.on,
-        role: "button",
-        tabIndex: 0,
-        title: "Click to rename this outcome. Clear the name to remove the line.",
+      // An outcome is named on its line: a click on the name changes it, and its cross removes the line.
+      const cross = el("button", {
+        type: "button",
+        className: "cross",
+        textContent: "×",
+        title: "Remove this line",
+        ariaLabel: `Remove the line “${e.on}”`,
       });
+      const pill = el(
+        "span",
+        {
+          className: `pill${dim(e.from, e.to)}`,
+          role: "button",
+          tabIndex: 0,
+          title: "Click to rename this outcome",
+        },
+        el("span", { textContent: e.on }),
+        cross,
+      );
+      const drop = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        flow.edges.splice(flow.edges.indexOf(e), 1);
+        changed();
+      };
+      cross.addEventListener("click", drop);
       pill.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       pill.addEventListener("click", () => rename(e, pill));
-      pill.addEventListener("keydown", (ev) => ev.key === "Enter" && rename(e, pill));
+      pill.addEventListener("keydown", (ev) => {
+        if (ev.target !== pill) return;
+        if (ev.key === "Enter") rename(e, pill);
+        if (ev.key === "Delete" || ev.key === "Backspace") drop(ev);
+      });
       pill.style.left = `${r.x}px`;
       pill.style.top = `${r.y}px`;
       boxes.append(pill);

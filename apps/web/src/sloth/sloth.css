@@ -616,6 +616,31 @@
     border-color: var(--success);
     outline: none;
   }
+  /* The cross that removes a line: there while the pointer or the keyboard is on its name. */
+  .pill .cross {
+    display: none;
+    width: 12px;
+    height: 12px;
+    margin: 0 -3px 0 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .pill:hover .cross,
+  .pill:focus-within .cross {
+    display: grid;
+    place-items: center;
+  }
+  .pill .cross:hover,
+  .pill .cross:focus-visible {
+    color: var(--destructive);
+    box-shadow: none;
+  }
   input.pill.edit {
     min-width: 0;
     width: auto;
