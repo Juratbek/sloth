@@ -153,7 +153,12 @@ export const make = Effect.gen(function* () {
   const hostEnvironment = yield* HostProcess.Environment;
   const awaitingShellConsent = hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1";
   const enabledByDefault = !isCiEnvironment(hostEnvironment);
-  const enabledAtStartup = Option.getOrElse(telemetryConfig.enabled, () => enabledByDefault);
+  // Sloth: an unofficial fork reports no usage to T3 Code's analytics unless someone turns it on.
+  const reportsByDefault: boolean = false;
+  const enabledAtStartup = Option.getOrElse(
+    telemetryConfig.enabled,
+    () => reportsByDefault && enabledByDefault,
+  );
   // A managed policy can switch analytics off over the environment, never on.
   const policyAllows =
     ManagedPolicy.deniedBy(yield* ManagedPolicy.ManagedPolicy, "telemetry") === undefined;

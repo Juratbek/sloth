@@ -17,6 +17,7 @@ import * as DesktopAppActivation from "./DesktopAppActivation.ts";
 import * as DesktopAppIdentity from "./DesktopAppIdentity.ts";
 import * as DesktopClerk from "./DesktopClerk.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
+import { startSloth } from "../sloth/index.js";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
@@ -442,6 +443,15 @@ const startup = Effect.gen(function* () {
   yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
   yield* bootstrap(backendStarted).pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
+  );
+  // Sloth: the watcher that works each project's board, on the bundled server that is now up.
+  yield* Effect.sync(() =>
+    startSloth({
+      file: process.execPath,
+      entry: environment.backendEntryPath,
+      home: environment.baseDir,
+      dir: environment.stateDir,
+    }),
   );
 }).pipe(Effect.withSpan("desktop.startup"));
 

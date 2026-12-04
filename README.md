@@ -1,3 +1,6 @@
+> **Sloth** is an unofficial fork of T3 Code. It is not affiliated with, endorsed by, or maintained by
+> T3 Tools, Inc. See [SLOTH.md](./SLOTH.md) for what it adds. What follows is T3 Code's own README.
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />

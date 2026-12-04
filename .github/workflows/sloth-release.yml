@@ -1,0 +1,72 @@
+# Sloth: builds the Windows installer of this fork and publishes it as a release of this repository.
+# T3 Code's own release workflows are kept as they are and run only in its repository.
+name: Sloth release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "sloth-*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sloth-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows installer
+    if: github.repository != 'pingdotgg/t3code'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+
+      - name: Setup pnpm
+        shell: bash
+        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+
+      - name: Install dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Rust target
+        shell: bash
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Build the installer
+        shell: bash
+        run: pnpm run dist:desktop:win
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: sloth-windows
+          path: |
+            release/*.exe
+            release/*.yml
+            release/*.blockmap
+          if-no-files-found: error
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p 'require("./apps/desktop/package.json").version')"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="sloth-$version-$GITHUB_RUN_NUMBER"; fi
+          gh release create "$tag" release/*.exe release/*.yml release/*.blockmap \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Sloth $version (build $GITHUB_RUN_NUMBER)" \
+            --notes "Sloth for Windows: an unofficial fork of T3 Code. Download the .exe and run it."

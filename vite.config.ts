@@ -229,6 +229,9 @@ export default defineConfig({
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
       "apps/mobile/uniwind-types.d.ts",
+      // Sloth: its own plain modules, kept apart from the rules for T3 Code's code.
+      "apps/desktop/src/sloth/**",
+      "apps/web/src/sloth/**",
     ],
     plugins: ["eslint", "oxc", "react", "unicorn", "typescript"],
     jsPlugins: ["./oxlint-plugin-t3code/index.ts", "@shadcn/lint"],
