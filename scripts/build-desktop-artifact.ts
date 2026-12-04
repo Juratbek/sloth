@@ -1064,7 +1064,9 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 80;
+// Sloth: built on Windows itself, so the payload also holds the server compile cache (about 40 files)
+// that T3 Code's cross-build from Linux cannot make.
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 160;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
