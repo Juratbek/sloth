@@ -333,7 +333,7 @@ export class Watcher {
     card.help = undefined;
     card.note = undefined;
     card.visits = {};
-    await this.start(card, to, c, `${answers.length ? "answered" : "moved"} → ${to.name}`, answers);
+    await this.put(card, to, c, `${answers.length ? "answered" : "moved"} → ${to.name}`, answers);
   }
 
   /** A card as Sloth keeps it, on the step `node`. */
@@ -362,7 +362,7 @@ export class Watcher {
     const card = this.card(item, c, step ?? this.first(c.flow));
     if (step) card.pr = await board.pullRequest(item.repo, item.number).catch(() => undefined);
     this.state.cards[card.key] = card;
-    await this.start(
+    await this.put(
       card,
       nodeOf(c.flow, card.node),
       c,
@@ -390,7 +390,7 @@ export class Watcher {
   }
 
   /** Enters a step on a person's word rather than a session's; a session that cannot start is a person's to look at. */
-  async start(card, node, c, said, answers) {
+  async put(card, node, c, said, answers) {
     try {
       await this.enter(card, node, c, undefined, answers);
       if (!card.help) this.log(`${card.key}: ${said}`);

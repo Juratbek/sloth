@@ -180,3 +180,22 @@ test("a waiting card a person moves to another step goes on there", async () => 
   assert.match(started[0].title, /^#7 Code Review/);
   assert.equal(w.state.cards["a/b#7"].node, "review");
 });
+
+test("starting the watcher runs a pass, and stopping it ends the passes", async () => {
+  vi.useFakeTimers();
+  try {
+    board.cards.mockResolvedValue([]);
+    const w = watcher();
+    w.start();
+    await vi.advanceTimersByTimeAsync(3000);
+    assert.equal(board.cards.mock.calls.length, 1);
+    assert.ok(w.lastTick);
+    await vi.advanceTimersByTimeAsync(config.pollSeconds * 1000);
+    assert.equal(board.cards.mock.calls.length, 2);
+    w.stop();
+    await vi.advanceTimersByTimeAsync(config.pollSeconds * 3000);
+    assert.equal(board.cards.mock.calls.length, 2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
