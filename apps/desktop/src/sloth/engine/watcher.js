@@ -108,8 +108,8 @@ export class Watcher {
       // Two projects may share a board: it is read once a pass.
       this.read = new Map();
       for (const f of flows) {
-        // Everything below works one project: the settings, with its board and its flow in them.
-        const c = { ...config, project: f.project, board: f.board, flow: f.flow };
+        // Everything below works one project: the settings, with its folder, its board and its flow in them.
+        const c = { ...config, project: f.project, cwd: f.cwd, board: f.board, flow: f.flow };
         try {
           await this.work(c);
         } catch (e) {
