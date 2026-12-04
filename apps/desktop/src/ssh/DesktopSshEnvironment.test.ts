@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import slothBase from "../sloth/t3Version.json" with { type: "json" };
 import { resolveDesktopSshCliRunner } from "./DesktopSshEnvironment.ts";
 
 const packagedEnvironment = DesktopEnvironment.DesktopEnvironment.pipe(
@@ -39,7 +40,7 @@ describe("resolveDesktopSshCliRunner", () => {
       });
 
       assert.deepStrictEqual(runner, {
-        archiveVersion: "0.0.22",
+        archiveVersion: slothBase.t3Version,
         releaseBaseUrl: "https://mirror.example.com/t3code",
       });
     }),

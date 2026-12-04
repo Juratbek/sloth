@@ -52,14 +52,38 @@ jobs:
         shell: bash
         run: rustup target add x86_64-pc-windows-msvc
 
-      # T3 Code sets the version when it releases, so package.json lags; Sloth's is in .github/sloth-version.
+      # Updates reach installed copies only when the version rises, so each release counts one up:
+      # T3 Code 0.1.13 gives Sloth 0.1.1301, 0.1.1302, ... and 0.1.14 gives 0.1.1401, which is above them all.
+      - name: Work out the version
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="$(node -p 'require("./apps/desktop/src/sloth/t3Version.json").t3Version')"
+          IFS=. read -r major minor patch <<< "$base"
+          latest="$(gh release download --repo "$GITHUB_REPOSITORY" --pattern latest.yml --output - 2>/dev/null | sed -n 's/^version: *//p' | tr -d '[:space:]' || true)"
+          build=1
+          if [[ "$latest" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            if [[ "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" == "$major.$minor" ]] && (( 10#${BASH_REMATCH[3]} / 100 == 10#$patch )); then
+              build=$(( 10#${BASH_REMATCH[3]} % 100 + 1 ))
+            fi
+          fi
+          if (( build > 99 )); then echo "::error::No build numbers left for T3 Code $base."; exit 1; fi
+          version="$major.$minor.$(( 10#$patch * 100 + build ))"
+          highest="$( { echo "$latest"; echo "$version"; } | sort -V | tail -n 1)"
+          if [[ "$latest" == "$version" || "$highest" != "$version" ]]; then
+            echo "::error::Version $version is not above the latest release $latest, so no copy would update."; exit 1
+          fi
+          echo "Sloth $version (T3 Code $base, latest release: ${latest:-none})"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Build the installer
         shell: bash
         env:
           T3CODE_DESKTOP_KEEP_STAGE: "true"
-        run: |
-          export T3CODE_DESKTOP_VERSION="$(tr -d '[:space:]' < .github/sloth-version)"
-          pnpm run dist:desktop:win
+          T3CODE_DESKTOP_VERSION: ${{ steps.version.outputs.version }}
+        run: pnpm run dist:desktop:win
 
       - name: List the packaged files
         if: failure()
@@ -84,11 +108,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="$(tr -d '[:space:]' < .github/sloth-version)"
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="sloth-$version-$GITHUB_RUN_NUMBER"; fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="sloth-v$VERSION"; fi
           gh release create "$tag" release/*.exe release/*.yml release/*.blockmap \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Sloth $version (build $GITHUB_RUN_NUMBER)" \
-            --notes "Sloth for Windows: an unofficial fork of T3 Code. Download the .exe and run it."
+            --latest \
+            --title "Sloth $VERSION" \
+            --notes "Sloth for Windows: an unofficial fork of T3 Code. Download the .exe and run it. Installed copies update themselves."

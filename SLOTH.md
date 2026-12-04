@@ -38,10 +38,14 @@ git fetch upstream tag v0.1.14
 git merge v0.1.14
 ```
 
-Then resolve what conflicts in the marked places, set the new version in `.github/sloth-version`, build,
-and release.
+Then resolve what conflicts in the marked places, set the new T3 Code version in
+`apps/desktop/src/sloth/t3Version.json`, build, and release.
 
 ## Releasing
 
 Run the **Sloth release** workflow (Actions → Sloth release → Run workflow), or push a tag named
 `sloth-…`. It builds the Windows installer and publishes it under Releases.
+
+Each release gets the next version by itself: T3 Code 0.1.13 gives Sloth 0.1.1301, 0.1.1302, and so on.
+Installed copies find a release with a higher version, download it, and offer it on the update button
+at the bottom of the sidebar, as T3 Code does. Installers are not signed.

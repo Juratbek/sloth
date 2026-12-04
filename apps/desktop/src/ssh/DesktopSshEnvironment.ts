@@ -30,6 +30,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Option from "effect/Option";
 import serverPackageJson from "../../../server/package.json" with { type: "json" };
+// Sloth: its own version counts its builds, so the T3 Code release it is built on is kept apart.
+import slothBase from "../sloth/t3Version.json" with { type: "json" };
 
 import type * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 
@@ -92,7 +94,7 @@ export const resolveDesktopSshCliRunner = (
   }
   const releaseBaseUrl = env[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined;
   return {
-    archiveVersion: environment.appVersion,
+    archiveVersion: slothBase.t3Version,
     ...(releaseBaseUrl === undefined ? {} : { releaseBaseUrl }),
   };
 };
