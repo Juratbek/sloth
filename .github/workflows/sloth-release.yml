@@ -52,9 +52,23 @@ jobs:
         shell: bash
         run: rustup target add x86_64-pc-windows-msvc
 
+      # T3 Code sets the version when it releases, so package.json lags; Sloth's is in .github/sloth-version.
       - name: Build the installer
         shell: bash
-        run: pnpm run dist:desktop:win
+        env:
+          T3CODE_DESKTOP_KEEP_STAGE: "true"
+        run: |
+          export T3CODE_DESKTOP_VERSION="$(tr -d '[:space:]' < .github/sloth-version)"
+          pnpm run dist:desktop:win
+
+      - name: List the packaged files
+        if: failure()
+        shell: bash
+        run: |
+          find "$(cygpath "$TEMP")" -maxdepth 8 -type d -name "win-unpacked" 2>/dev/null | while read -r dir; do
+            echo "== $dir"
+            (cd "$dir" && find . -type f | sort)
+          done
 
       - name: Upload the installer
         uses: actions/upload-artifact@v4
@@ -71,7 +85,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(node -p 'require("./apps/desktop/package.json").version')"
+          version="$(tr -d '[:space:]' < .github/sloth-version)"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="sloth-$version-$GITHUB_RUN_NUMBER"; fi
           gh release create "$tag" release/*.exe release/*.yml release/*.blockmap \
             --repo "$GITHUB_REPOSITORY" \

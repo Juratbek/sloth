@@ -38,7 +38,8 @@ git fetch upstream tag v0.1.14
 git merge v0.1.14
 ```
 
-Then resolve what conflicts in the marked places, build, and release.
+Then resolve what conflicts in the marked places, set the new version in `.github/sloth-version`, build,
+and release.
 
 ## Releasing
 
