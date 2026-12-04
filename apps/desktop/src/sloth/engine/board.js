@@ -143,6 +143,30 @@ export async function cards(board) {
   return out;
 }
 
+/** The pull request that closes an issue — the open one if there is one, else the latest — or undefined. */
+export async function pullRequest(repo, number) {
+  const [owner, name] = repo.split("/");
+  const data = await graphql(
+    `
+      query ($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) {
+          issue(number: $number) {
+            closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
+              nodes {
+                url
+                state
+              }
+            }
+          }
+        }
+      }
+    `,
+    ["-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`],
+  );
+  const all = data.repository?.issue?.closedByPullRequestsReferences?.nodes ?? [];
+  return (all.find((p) => p?.state === "OPEN") ?? all.at(-1))?.url;
+}
+
 /** Moves a card to a column: `{ id, name }` of a Status option. */
 export async function move(board, itemId, column) {
   const r = await gh([
@@ -170,6 +194,37 @@ export async function comment(repo, number, body) {
   } finally {
     fs.rmSync(file, { force: true });
   }
+}
+
+/** The mark a call for help carries, unseen: the step the card was on. */
+export const stepMark = (step) => `<!-- sloth-step: ${step} -->`;
+
+/** Sloth's last comment on an issue: `{ at, step }` — when, and the step it names, if any — or undefined when it wrote none. */
+export async function asked(repo, number) {
+  const [owner, name] = repo.split("/");
+  const data = await graphql(
+    `
+      query ($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) {
+          issue(number: $number) {
+            comments(last: 50) {
+              nodes {
+                body
+                createdAt
+              }
+            }
+          }
+        }
+      }
+    `,
+    ["-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`],
+  );
+  const last = (data.repository?.issue?.comments?.nodes ?? []).findLast((c) =>
+    String(c?.body ?? "")
+      .trimStart()
+      .startsWith("**Sloth"),
+  );
+  return last && { at: last.createdAt, step: /<!-- sloth-step: (\S+) -->/.exec(last.body)?.[1] };
 }
 
 /** What people wrote on an issue after `since` (ISO time) — Sloth's own comments left out. */

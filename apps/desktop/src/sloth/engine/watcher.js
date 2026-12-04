@@ -8,8 +8,9 @@ import { activeCount, helpOf, keyOf, next, nodeOf, pick, startOf } from "./flow.
 
 /**
  * The loop: for every project with a flow that is not paused, reads its board, takes the project's cards
- * from the flow's start column while there is room, and moves every card it works along the flow as its
- * sessions answer. Sessions are read, never waited on, so the loop can
+ * from the flow's start column — and the ones a person put in a step's own column — while there is room,
+ * and moves every card it works along the flow as its sessions answer. A card in the needs-help column
+ * waits there for a person, whether Sloth put it there or not. Sessions are read, never waited on, so the loop can
  * stop and start at any point — what it knows is in `state.json`.
  *
  * A card it works: `{ key, project, repo, number, title, url, itemId, node, help, threads: { [node]: thread },
@@ -107,6 +108,8 @@ export class Watcher {
       this.live = new Set(flows.map((f) => f.project));
       // Two projects may share a board: it is read once a pass.
       this.read = new Map();
+      // What was read is older than what this pass does: a card let go of now is not taken again before the next one.
+      this.gone = new Set();
       for (const f of flows) {
         // Everything below works one project: the settings, with its folder, its board and its flow in them.
         const c = { ...config, project: f.project, cwd: f.cwd, board: f.board, flow: f.flow };
@@ -139,20 +142,39 @@ export class Watcher {
         this.log(`${card.key}: ${e.message}`);
       }
     }
+    const steps = c.flow.nodes.filter((n) => n.kind === "agent");
+    // A card in the needs-help column that Sloth does not work waits for a person like the ones it does.
+    const held = new Set([...Object.keys(this.state.cards), ...this.gone]);
+    for (const item of cards) {
+      if (item.column !== helpOf(c.flow).column.id || held.has(keyOf(item))) continue;
+      if (!item.open || item.labels.includes(c.skipLabel)) continue;
+      try {
+        await this.adopt(item, c, steps);
+      } catch (e) {
+        this.log(`${keyOf(item)}: ${e.message}`);
+      }
+    }
     // Room is counted over all projects.
-    const waiting = pick(cards, new Set(Object.keys(this.state.cards)), {
+    const waiting = pick(cards, held, {
       startColumn: startOf(c.flow).column.id,
+      stepColumns: steps.map((n) => n.column.id),
       skipLabel: c.skipLabel,
       free:
         c.maxActive -
         activeCount(Object.values(this.state.cards).filter((card) => this.live.has(card.project))),
     });
-    for (const item of waiting) await this.begin(item, c);
+    for (const item of waiting)
+      await this.begin(
+        item,
+        c,
+        steps.find((n) => n.column.id === item.column),
+      );
   }
 
   forget(card, why) {
     this.log(`${card.key}: ${why}`);
     delete this.state.cards[card.key];
+    this.gone?.add(card.key);
     this.save();
   }
 
@@ -206,8 +228,11 @@ export class Watcher {
     this.save();
   }
 
-  /** Puts a card on an agent step: its column, and its session there — a new one, or the one it had, told why the card is back. */
-  async enter(card, node, c, came) {
+  /**
+   * Puts a card on an agent step: its column, and its session there — a new one, or the one it had, told
+   * why the card is back: what the step it `came` from said, or what people `answers`ed on the issue.
+   */
+  async enter(card, node, c, came, answers = []) {
     const visits = (card.visits[node.id] ?? 0) + 1;
     if (visits > c.maxVisits) {
       await this.help(
@@ -223,14 +248,22 @@ export class Watcher {
     card.node = node.id;
     const session = card.threads[node.id];
     if (session) {
-      await this.say(card, session, prompts.back(c.flow, node, came.from, came.body));
+      await this.say(
+        card,
+        session,
+        came
+          ? prompts.back(c.flow, node, came.from, came.body)
+          : answers.length
+            ? prompts.answered(c.flow, node, answers)
+            : prompts.resumed(c.flow, node),
+      );
       return;
     }
     const base = await this.base(c);
     const start = (model) =>
       this.t3().startThread({
         project: c.cwd,
-        message: prompts.first(c.flow, node, card),
+        message: prompts.first(c.flow, node, card, answers),
         title: `#${card.number} ${node.name}: ${card.title}`.slice(0, 80),
         ...model,
         base: node.worktree ? base : undefined,
@@ -262,47 +295,50 @@ export class Watcher {
     const how =
       kind === "pending"
         ? "Answer it there and Sloth carries on."
-        : card.threads[card.node]
-          ? `Reply here, or move the card back to ${nodeOf(c.flow, card.node).column.name}, and Sloth carries on.`
-          : `Move the card back to ${startOf(c.flow).column.name} to try again.`;
+        : `Reply here, or move the card back to ${nodeOf(c.flow, card.node).column.name}, and Sloth carries on.`;
     await board.comment(
       card.repo,
       card.number,
-      `${kind === "question" ? "I need an answer to go on." : "I need help with this card."}\n\n${reason}\n\n${how}`,
+      `${kind === "question" ? "I need an answer to go on." : "I need help with this card."}\n\n${reason}\n\n${how}\n\n${board.stepMark(card.node)}`,
     );
     await board.move(c.board, card.itemId, at.column);
     this.log(`${card.key}: → ${at.name} (${reason.split("\n")[0].slice(0, 120)})`);
   }
 
-  /** A card waiting for a person: it goes on when someone answers on the issue or in the session, or moves the card back. */
+  /**
+   * A card waiting for a person: it goes on when someone answers on the issue or in the session, or moves
+   * the card to a step's column — in the session it had there, or a new one when it had none.
+   */
   async waitForPerson(card, item, node, c) {
     const session = card.threads[node.id];
-    if (!session) return; // never started: only moving it back to the start retries, and that forgets it above
-    const movedBack = item.column !== helpOf(c.flow).column.id;
-    let message;
-    if (card.help === "pending") {
-      const thread = await this.t3().show(session);
-      if (!movedBack && (!thread || thread.pendingRequestCount > 0)) return;
-    } else {
-      const answers = await board.answers(card.repo, card.number, card.askedAt);
-      if (!answers.length && !movedBack) return;
-      message = answers.length
-        ? prompts.answered(c.flow, node, answers)
-        : prompts.resumed(c.flow, node);
+    // The step whose column a person moved it to, if any.
+    const put = c.flow.nodes.find((n) => n.kind === "agent" && n.column.id === item.column);
+    const to = put ?? node;
+    let answers = [];
+    if (card.help === "pending" && session && to === node) {
+      // Answered in the session itself: there is nothing to tell it.
+      const thread = put ? undefined : await this.t3().show(session);
+      if (!put && (!thread || thread.pendingRequestCount > 0)) return;
+      if (!put) await board.move(c.board, card.itemId, node.column);
+      card.help = undefined;
+      card.note = undefined;
+      card.visits = { [node.id]: 1 };
+      this.log(`${card.key}: answered → ${node.name}`);
+      this.save();
+      return;
     }
+    if (card.help !== "pending")
+      answers = await board.answers(card.repo, card.number, card.askedAt);
+    if (!answers.length && !put) return;
     card.help = undefined;
     card.note = undefined;
-    card.visits = { [node.id]: 1 };
-    if (message) await this.say(card, session, message);
-    if (item.column !== node.column.id) await board.move(c.board, card.itemId, node.column);
-    this.log(`${card.key}: answered → ${node.name}`);
-    this.save();
+    card.visits = {};
+    await this.start(card, to, c, `${answers.length ? "answered" : "moved"} → ${to.name}`, answers);
   }
 
-  /** Takes a card from the start column onto the first step of the flow. */
-  async begin(item, c) {
-    const first = nodeOf(c.flow, c.flow.edges.find((e) => e.from === startOf(c.flow).id).to);
-    const card = {
+  /** A card as Sloth keeps it, on the step `node`. */
+  card(item, c, node) {
+    return {
       key: keyOf(item),
       project: c.project,
       repo: item.repo,
@@ -310,18 +346,57 @@ export class Watcher {
       title: item.title,
       url: item.url,
       itemId: item.itemId,
-      node: first.id,
+      node: node.id,
       threads: {},
       seen: {},
       visits: {},
       startedAt: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Takes a card Sloth does not work yet: from the start column onto the first step of the flow, or, when a
+   * person put it in a step's own column, onto that `step` — with the pull request its issue already has.
+   */
+  async begin(item, c, step) {
+    const card = this.card(item, c, step ?? this.first(c.flow));
+    if (step) card.pr = await board.pullRequest(item.repo, item.number).catch(() => undefined);
     this.state.cards[card.key] = card;
+    await this.start(
+      card,
+      nodeOf(c.flow, card.node),
+      c,
+      `started → ${nodeOf(c.flow, card.node).name}`,
+    );
+  }
+
+  /**
+   * Takes a card found in the needs-help column: it waits there for an answer to what Sloth last wrote on
+   * its issue, on the step that comment names — the first step when it names none.
+   */
+  async adopt(item, c, steps) {
+    const asked = await board.asked(item.repo, item.number);
+    const card = this.card(item, c, steps.find((n) => n.id === asked?.step) ?? this.first(c.flow));
+    card.pr = await board.pullRequest(item.repo, item.number).catch(() => undefined);
+    card.help = "question";
+    card.askedAt = asked?.at ?? card.startedAt;
+    this.state.cards[card.key] = card;
+    this.log(`${card.key}: found in ${helpOf(c.flow).name}, waiting for a person`);
+    this.save();
+  }
+
+  first(flow) {
+    return nodeOf(flow, flow.edges.find((e) => e.from === startOf(flow).id).to);
+  }
+
+  /** Enters a step on a person's word rather than a session's; a session that cannot start is a person's to look at. */
+  async start(card, node, c, said, answers) {
     try {
-      await this.enter(card, first, c);
-      this.log(`${card.key}: started → ${first.name}`);
+      await this.enter(card, node, c, undefined, answers);
+      if (!card.help) this.log(`${card.key}: ${said}`);
     } catch (e) {
       this.log(`${card.key}: ${e.message}`);
+      card.node = node.id;
       await this.help(card, c, `I could not start: ${e.message}`, "stuck").catch((x) =>
         this.log(`${card.key}: ${x.message}`),
       );

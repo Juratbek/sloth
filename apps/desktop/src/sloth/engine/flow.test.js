@@ -233,6 +233,22 @@ test("only open, unskipped, untracked cards of the start column are taken, up to
     pick(cards, new Set(), { startColumn: "1", skipLabel: "Sloth: skip", free: 0 }),
     [],
   );
+  // A card a person put in a step's own column is taken too, before the ones still waiting to start.
+  const put = [
+    c(1),
+    c(7, { column: "4" }),
+    c(8, { column: "4", labels: ["Sloth: skip"] }),
+    c(9, { column: "3" }),
+  ];
+  assert.deepEqual(
+    pick(put, new Set(), {
+      startColumn: "1",
+      stepColumns: ["2", "4"],
+      skipLabel: "Sloth: skip",
+      free: 5,
+    }).map((x) => x.number),
+    [7, 1],
+  );
 });
 
 test("cards waiting for a person hold no slot", () => {
@@ -253,6 +269,11 @@ test("a step is told the card, its instructions and the results it may end with"
     { repo: "a/b", number: 7, title: "T", url: "u", pr: "https://github.com/a/b/pull/9" },
   );
   assert.match(text, /Card: a\/b#7 — T/);
+  assert.doesNotMatch(text, /People answered/);
+  assert.match(
+    first(flow, flow.nodes[1], { repo: "a/b", number: 7 }, [{ author: "ann", body: "Yes." }]),
+    /People answered on the issue:\n\n@ann: Yes\.\n\nIf you cannot go on/,
+  );
   assert.match(text, /gh pr diff https:\/\/github\.com\/a\/b\/pull\/9/);
   assert.match(text, /RESULT: pass\nRESULT: fail/);
   assert.match(text, /QUESTION: </);

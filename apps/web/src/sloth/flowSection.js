@@ -254,7 +254,7 @@ export function mountFlowSection(host, { project, cwd }) {
       ? "Sloth takes no cards of this project and moves none while its flow is paused. Sessions already running carry on."
       : s?.problem
         ? `Not working yet: ${s.problem}`
-        : `Sloth takes this project's cards from the start column. ${cards.length - waiting} in progress${waiting ? `, ${waiting} waiting for a person` : ""}.`;
+        : `Sloth takes this project's cards from the start column and from its steps' columns. ${cards.length - waiting} in progress${waiting ? `, ${waiting} waiting for a person` : ""}.`;
   }
 
   function drawBoards() {

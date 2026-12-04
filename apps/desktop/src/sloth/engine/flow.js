@@ -255,18 +255,19 @@ export function next(card, thread, flow, now = Date.now()) {
   return { do: "help", reason: "Its session ended without a result." };
 }
 
-/** Which cards waiting in the start column to take now, in the board's order. */
-export function pick(cards, tracked, { startColumn, skipLabel, free }) {
+/**
+ * Which cards Sloth does not work yet to take now: the ones in the start column and the ones a person put
+ * in a step's own column. Cards already on a step go first, then the board's order.
+ */
+export function pick(cards, tracked, { startColumn, stepColumns = [], skipLabel, free }) {
   if (free <= 0) return [];
-  return cards
-    .filter(
-      (c) =>
-        c.column === startColumn &&
-        c.open &&
-        !c.labels.includes(skipLabel) &&
-        !tracked.has(keyOf(c)),
-    )
-    .slice(0, free);
+  const mine = cards.filter(
+    (c) => c.open && !c.labels.includes(skipLabel) && !tracked.has(keyOf(c)),
+  );
+  return [
+    ...mine.filter((c) => stepColumns.includes(c.column)),
+    ...mine.filter((c) => c.column === startColumn),
+  ].slice(0, free);
 }
 
 export const keyOf = (c) => `${c.repo}#${c.number}`;

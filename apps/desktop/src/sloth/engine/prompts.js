@@ -21,18 +21,21 @@ If you opened a pull request in this step, put this line just above it:
 PR: <pull request url>`;
 }
 
-/** The first message of a step's session. */
+const said = (answers) => answers.map((a) => `@${a.author}: ${a.body}`).join("\n\n");
+
+/** The first message of a step's session; `answers` is what people wrote on the issue for it to go on, if anything. */
 export const first = (
   flow,
   node,
   c,
+  answers = [],
 ) => `You are Sloth, working the step "${node.name}" of a card on a project board, on your own. Nobody is watching this session, so never wait for approval.
 
 Card: ${c.repo}#${c.number} — ${c.title}
 ${c.url}${c.pr ? `\nPull request: ${c.pr}` : ""}
 
 ${fill(node.prompt, c).trim()}
-
+${answers.length ? `\nPeople answered on the issue:\n\n${said(answers)}\n` : ""}
 ${ending(flow, node)}`;
 
 /** The card is on this step again: what the step it came from said. */
@@ -51,7 +54,7 @@ ${ending(flow, node)}`;
 
 export const answered = (flow, node, answers) => `People answered on the issue:
 
-${answers.map((a) => `@${a.author}: ${a.body}`).join("\n\n")}
+${said(answers)}
 
 Carry on from there.
 
