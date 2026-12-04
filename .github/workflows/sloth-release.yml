@@ -25,12 +25,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          persist-credentials: false
           # As in T3 Code's release: .repos holds reference checkouts the build does not use.
           sparse-checkout: |
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
+
+      # `persist-credentials: false` fails here: see the action's own note.
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
