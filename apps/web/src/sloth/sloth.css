@@ -416,9 +416,6 @@
     top: 0;
     pointer-events: none;
   }
-  .canvas .wire {
-    z-index: 2;
-  }
   .canvas .boxes {
     position: relative;
     min-width: 100%;
@@ -440,6 +437,24 @@
   }
   .head-end {
     fill: color-mix(in oklab, var(--success) 80%, transparent);
+  }
+  .head-wire {
+    fill: var(--foreground);
+  }
+  /* Where a line is held: its arrow. A ring shows there while the pointer is on it. */
+  .grip {
+    position: absolute;
+    z-index: 2;
+    translate: -50% -50%;
+    width: 18px;
+    height: 18px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    cursor: grab;
+  }
+  .grip:hover {
+    border-color: var(--success);
+    background: color-mix(in oklab, var(--success) 25%, transparent);
   }
   .box {
     position: absolute;
@@ -486,7 +501,8 @@
   .canvas.wiring .box.target {
     box-shadow: inset 0 0 0 2px var(--success);
   }
-  .canvas.wiring .pill {
+  .canvas.wiring .pill,
+  .canvas.wiring .grip {
     pointer-events: none;
   }
   .detail-head {
@@ -615,31 +631,6 @@
   .pill:focus-visible {
     border-color: var(--success);
     outline: none;
-  }
-  /* The cross that removes a line: there while the pointer or the keyboard is on its name. */
-  .pill .cross {
-    display: none;
-    width: 12px;
-    height: 12px;
-    margin: 0 -3px 0 4px;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--muted-foreground);
-    font-size: 12px;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .pill:hover .cross,
-  .pill:focus-within .cross {
-    display: grid;
-    place-items: center;
-  }
-  .pill .cross:hover,
-  .pill .cross:focus-visible {
-    color: var(--destructive);
-    box-shadow: none;
   }
   input.pill.edit {
     min-width: 0;

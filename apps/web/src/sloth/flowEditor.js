@@ -79,7 +79,20 @@ function route(a, b, others) {
     d: `M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`,
     x: at(p, 0.5, 0),
     y: at(p, 0.5, 1),
+    end: [p[6], p[7]],
+    // The way the line heads as it arrives: from its last bend to its end.
+    heading: [p[6] - p[4], p[7] - p[5]],
   };
+}
+
+/** An arrowhead at the end of a routed line, as a path of its own. */
+function arrowhead(r, size = 9) {
+  const [x, y] = r.end;
+  const length = Math.hypot(...r.heading) || 1;
+  const [dx, dy] = [r.heading[0] / length, r.heading[1] / length];
+  const [bx, by] = [x - dx * size, y - dy * size];
+  const half = size / 2;
+  return `M${x},${y} L${bx - dy * half},${by + dx * half} L${bx + dy * half},${by - dx * half} z`;
 }
 
 /** The dashed line from a step to the needs-help step. */
@@ -116,12 +129,14 @@ export const createFlowEditor = ({
   let editing = false;
   const lines = svg("svg", { class: "lines" });
   const boxes = el("div", { className: "boxes" });
-  /** The line being drawn from a step's dot: on top of the steps, so it is seen all the way. */
+  /** The line being drawn from a step's dot, or moved by its arrow: under the steps, never across them. */
   const wire = svg("svg", { class: "lines wire" });
-  canvas.replaceChildren(lines, boxes, wire);
+  /** The line being moved by its arrow: not drawn where it was meanwhile. */
+  let moving = null;
+  canvas.replaceChildren(lines, wire, boxes);
   // A click on the map itself, not on a step, lets go of the selected one.
   canvas.addEventListener("pointerdown", (ev) => {
-    if (!selected || ev.target.closest(".box, .pill")) return;
+    if (!selected || ev.target.closest(".box, .pill, .grip")) return;
     selected = null;
     draw();
   });
@@ -158,7 +173,7 @@ export const createFlowEditor = ({
     marker.append(svg("path", { d: "M0,0 L10,5 L0,10 z", class: "head-end" }));
     defs.append(marker);
     lines.replaceChildren(defs);
-    for (const old of boxes.querySelectorAll(".pill")) old.remove();
+    for (const old of boxes.querySelectorAll(".pill, .grip")) old.remove();
     const help = flow.nodes.find((n) => n.kind === "help");
     // With a step selected, only the lines that touch it stay bright.
     const dim = (...ids) => (byId(selected) && !ids.includes(selected) ? " dim" : "");
@@ -170,7 +185,7 @@ export const createFlowEditor = ({
           );
     for (const e of flow.edges) {
       const [a, b] = [byId(e.from), byId(e.to)];
-      if (!a || !b) continue;
+      if (!a || !b || e === moving) continue;
       const r = route(
         a,
         b,
@@ -179,53 +194,82 @@ export const createFlowEditor = ({
       lines.append(
         svg("path", { d: r.d, class: `line${dim(e.from, e.to)}`, "marker-end": "url(#arrow)" }),
       );
-      if (!e.on) continue;
-      // An outcome is named on its line: a click on the name changes it, and its cross removes the line.
-      const cross = el("button", {
-        type: "button",
-        className: "cross",
-        textContent: "×",
-        title: "Remove this line",
-        ariaLabel: `Remove the line “${e.on}”`,
+      // A line is held by its arrow: dragged onto another step it leads there, and off the steps it is gone.
+      const grip = el("i", {
+        className: "grip",
+        title: "Drag onto another step to move this line, or off the steps to remove it",
       });
-      const pill = el(
-        "span",
-        {
-          className: `pill${dim(e.from, e.to)}`,
-          role: "button",
-          tabIndex: 0,
-          title: "Click to rename this outcome",
-        },
-        el("span", { textContent: e.on }),
-        cross,
-      );
-      const drop = (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        flow.edges.splice(flow.edges.indexOf(e), 1);
-        changed();
-      };
-      cross.addEventListener("click", drop);
+      grip.style.left = `${r.end[0]}px`;
+      grip.style.top = `${r.end[1]}px`;
+      grip.addEventListener("pointerdown", (ev) => connect(ev, a, e));
+      boxes.append(grip);
+      if (!e.on) continue;
+      // An outcome is named on its line: a click on the name changes it.
+      const pill = el("span", {
+        className: `pill${dim(e.from, e.to)}`,
+        textContent: e.on,
+        role: "button",
+        tabIndex: 0,
+        title: "Click to rename this outcome",
+      });
       pill.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       pill.addEventListener("click", () => rename(e, pill));
       pill.addEventListener("keydown", (ev) => {
-        if (ev.target !== pill) return;
         if (ev.key === "Enter") rename(e, pill);
-        if (ev.key === "Delete" || ev.key === "Backspace") drop(ev);
+        if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+        ev.preventDefault();
+        flow.edges.splice(flow.edges.indexOf(e), 1);
+        changed();
       });
       pill.style.left = `${r.x}px`;
       pill.style.top = `${r.y}px`;
       boxes.append(pill);
     }
+    drawWire(pending, w, h);
+  }
+
+  /**
+   * The line in the making: to the step under the pointer, the way it will run and with its arrow — or, with
+   * no step there, straight to the pointer. Cut out where steps are, so that it never runs across one.
+   */
+  function drawWire(pending, w, h) {
+    if (!pending) return wire.replaceChildren();
+    const defs = svg("defs");
+    const mask = svg("mask", { id: "wire-mask", maskUnits: "userSpaceOnUse" });
+    mask.append(svg("rect", { x: 0, y: 0, width: w, height: h, fill: "#fff" }));
+    for (const n of flow.nodes)
+      mask.append(
+        svg("rect", {
+          x: n.x,
+          y: n.y,
+          width: W,
+          height: H,
+          rx: n.kind === "start" || n.kind === "end" ? H / 2 : 10,
+          fill: "#000",
+        }),
+      );
+    defs.append(mask);
+    const from = pending.from;
+    const to = byId(pending.to);
+    if (to) {
+      const r = route(
+        from,
+        to,
+        flow.nodes.filter((n) => n !== from && n !== to),
+      );
+      wire.replaceChildren(
+        svg("path", { d: r.d, class: "line pending" }),
+        svg("path", { d: arrowhead(r), class: "head-wire" }),
+      );
+      return;
+    }
     wire.replaceChildren(
-      ...(pending
-        ? [
-            svg("path", {
-              d: `M${pending.x1},${pending.y1} L${pending.x2},${pending.y2}`,
-              class: "line pending",
-            }),
-          ]
-        : []),
+      defs,
+      svg("path", {
+        d: `M${from.x + W},${from.y + H / 2} L${pending.x},${pending.y}`,
+        class: "line pending",
+        mask: "url(#wire-mask)",
+      }),
     );
   }
 
@@ -343,30 +387,53 @@ export const createFlowEditor = ({
       (t) => t.id !== n.id && (t.kind === "agent" || (n.kind === "agent" && t.kind === "end")),
     );
 
-  function connect(ev, n) {
+  /**
+   * Draws a line from `n` to wherever the pointer goes. With `edge`, that is a line of `n` held by its
+   * arrow: let go on a step it may reach, it leads there; on the open map it is removed; anywhere else it
+   * stays as it was.
+   */
+  function connect(ev, n, edge) {
     ev.stopPropagation();
-    const from = { x1: n.x + W, y1: n.y + H / 2 };
+    ev.preventDefault();
     // While a line is drawn, the steps it may end on stand out, and the one under the pointer is marked.
     const can = new Set(reach(n).map((t) => t.id));
+    const hit = (e) => document.elementFromPoint(e.clientX, e.clientY);
     const under = (e) => {
-      const id = document.elementFromPoint(e.clientX, e.clientY)?.closest(".box")?.dataset.id;
+      const id = hit(e)?.closest(".box")?.dataset.id;
       return can.has(id) ? id : undefined;
     };
-    canvas.classList.add("wiring");
-    for (const box of boxes.querySelectorAll(".box"))
-      box.classList.toggle("can", can.has(box.dataset.id) || box.dataset.id === n.id);
+    /** On the map, and on no step: where letting go of a held line removes it. */
+    const open = (e) => {
+      const node = hit(e);
+      return Boolean(node && canvas.contains(node) && !node.closest(".box"));
+    };
+    let moved = false;
+    const start = () => {
+      moved = true;
+      moving = edge ?? null;
+      canvas.classList.add("wiring");
+      for (const box of boxes.querySelectorAll(".box"))
+        box.classList.toggle("can", can.has(box.dataset.id) || box.dataset.id === n.id);
+    };
+    if (!edge) start();
     track(
       (e) => {
+        if (!moved) start();
         const p = point(e);
         const target = under(e);
         for (const box of boxes.querySelectorAll(".box"))
           box.classList.toggle("target", box.dataset.id === target);
-        drawLines({ ...from, x2: p.x, y2: p.y });
+        drawLines({ from: n, to: target, x: p.x, y: p.y });
       },
       (e) => {
-        const target = under(e);
+        moving = null;
         canvas.classList.remove("wiring");
-        if (target) addEdge(n, target);
+        if (!moved) return;
+        const target = under(e);
+        if (!edge) {
+          if (target) addEdge(n, target);
+        } else if (target) edge.to = target;
+        else if (open(e)) flow.edges.splice(flow.edges.indexOf(edge), 1);
         selected = n.id;
         changed();
       },
