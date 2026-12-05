@@ -1,0 +1,38 @@
+/* Sloth's pet: hangs below the chat header at the right, over the empty margin of the chat. */
+.sloth-pet {
+  position: fixed;
+  top: calc(var(--workspace-topbar-height, 52px) + 4px);
+  right: 28px;
+  z-index: 30;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.25));
+}
+.sloth-pet svg {
+  display: block;
+  overflow: visible;
+}
+/* A thin outline, so the white sloth also shows on a light background. */
+.sloth-pet-line {
+  stroke: #1b1b1b;
+  stroke-width: 6;
+}
+/* It swings from where its arms hold the branch. */
+.sloth-pet-body {
+  transform-box: view-box;
+  transform-origin: 440px 300px;
+  animation: sloth-pet-swing 5s ease-in-out infinite;
+}
+@keyframes sloth-pet-swing {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sloth-pet-body {
+    animation: none;
+  }
+}
